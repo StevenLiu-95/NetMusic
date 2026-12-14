@@ -3,6 +3,7 @@ package com.github.tartaricacid.netmusic.client.event;
 import com.github.tartaricacid.netmusic.NetMusic;
 import com.github.tartaricacid.netmusic.client.api.AudioStreamHandlerManager;
 import com.github.tartaricacid.netmusic.client.gui.BigMegaphonePresetManager;
+import com.github.tartaricacid.netmusic.client.library.LocalMusicIndex;
 import com.github.tartaricacid.netmusic.compat.sable.SableCompat;
 import com.github.tartaricacid.netmusic.config.MusicListManage;
 import net.neoforged.api.distmarker.Dist;
@@ -21,6 +22,7 @@ public class ClientEvent {
             try {
                 MusicListManage.loadConfigSongs();
                 BigMegaphonePresetManager.loadBundledStations();
+                LocalMusicIndex.load();
 
                 SableCompat.init();
             } catch (IOException e) {

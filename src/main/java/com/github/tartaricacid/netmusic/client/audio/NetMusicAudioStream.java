@@ -34,8 +34,13 @@ public class NetMusicAudioStream implements AudioStream {
     private final AtomicBoolean loading = new AtomicBoolean(false);
 
     private volatile Throwable failed;
+    private volatile boolean endOfStream;
 
     public NetMusicAudioStream(URL url) throws UnsupportedAudioFileException, IOException {
+        this(url, 0L);
+    }
+
+    public NetMusicAudioStream(URL url, long skipMs) throws UnsupportedAudioFileException, IOException {
         AudioInputStream originalInputStream = AudioStreamHandlerManager.handle(url);
         AudioFormat originalFormat = originalInputStream.getFormat();
         AudioFormat targetFormat = getTargetPCMAudioFormat(originalFormat);
@@ -50,9 +55,11 @@ public class NetMusicAudioStream implements AudioStream {
         }
 
         this.stream = AudioSystem.getAudioInputStream(targetFormat, targetInputStream);
-        this.frameSize = stream.getFormat().getFrameSize();
-        this.frame = new byte[frameSize];
-        this.streamingBufferSize = calculateBufferSize(stream.getFormat(), 1);
+        int rawFrame = this.stream.getFormat().getFrameSize();
+        this.frameSize = rawFrame > 0 ? rawFrame : 4;
+        this.frame = new byte[this.frameSize];
+        this.streamingBufferSize = Math.max(this.frameSize, calculateBufferSize(this.stream.getFormat(), 1));
+        this.skipMilliseconds(skipMs);
         pumpBuffers(4);
     }
 
@@ -80,6 +87,7 @@ public class NetMusicAudioStream implements AudioStream {
                     audioDataQueue.offer(byteBuffer);
                 }
                 if (count == -1) {
+                    this.endOfStream = true;
                     break;
                 }
             }
@@ -108,8 +116,44 @@ public class NetMusicAudioStream implements AudioStream {
         return stream.getFormat();
     }
 
+    public boolean isExhausted() {
+        return (this.endOfStream || this.failed != null) && this.audioDataQueue.isEmpty();
+    }
+
+    public boolean isBroken() {
+        return this.failed != null;
+    }
+
+    private void skipMilliseconds(long milliseconds) throws IOException {
+        if (milliseconds <= 0 || this.endOfStream) {
+            return;
+        }
+        AudioFormat format = this.stream.getFormat();
+        int bytesPerFrame = format.getFrameSize();
+        if (bytesPerFrame <= 0) {
+            bytesPerFrame = Math.max(1, format.getChannels()) * 2;
+        }
+        float rate = format.getFrameRate();
+        if (!(rate > 0)) {
+            return;
+        }
+        long remaining = (long) (milliseconds / 1000.0 * rate) * bytesPerFrame;
+        byte[] buffer = new byte[8192];
+        while (remaining > 0) {
+            int read = this.stream.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (read < 0) {
+                this.endOfStream = true;
+                return;
+            }
+            if (read == 0) {
+                return;
+            }
+            remaining -= read;
+        }
+    }
+
     private void loadAudioData() {
-        if (failed == null && audioDataQueue.size() < 4 && loading.compareAndSet(false, true)) {
+        if (failed == null && !endOfStream && audioDataQueue.size() < 4 && loading.compareAndSet(false, true)) {
             AUDIO_STREAM_EXECUTOR.submit(() -> {
                 try {
                     pumpBuffers(2);
@@ -133,8 +177,11 @@ public class NetMusicAudioStream implements AudioStream {
     public ByteBuffer read(int size) {
         // 预载音频数据
         loadAudioData();
-        // 如果队列中的数据不足以满足请求的大小, 返回 null
-        if ((float) size / streamingBufferSize > audioDataQueue.size() || size <= 0) {
+        if (size <= 0 || audioDataQueue.isEmpty()) {
+            return null;
+        }
+        // 流还没读完时，队列里的数据不够一整块就先等下一次
+        if (!endOfStream && (float) size / streamingBufferSize > audioDataQueue.size()) {
             return null;
         }
 

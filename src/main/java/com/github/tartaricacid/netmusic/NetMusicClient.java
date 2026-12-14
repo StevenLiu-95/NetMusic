@@ -1,5 +1,7 @@
 package com.github.tartaricacid.netmusic;
 
+import com.github.tartaricacid.netmusic.client.LocalMusicClientAccess;
+import com.github.tartaricacid.netmusic.client.gui.LocalMusicPlayerScreen;
 import com.github.tartaricacid.netmusic.compat.cloth.MenuIntegration;
 import com.github.tartaricacid.netmusic.init.CompatRegistry;
 import net.neoforged.api.distmarker.Dist;
@@ -15,6 +17,7 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 public class NetMusicClient {
     public NetMusicClient(IEventBus modEventBus, ModContainer modContainer) {
         this.registerConfigMenu(modContainer);
+        LocalMusicClientAccess.OPEN_SCREEN = LocalMusicPlayerScreen::open;
     }
 
     private void registerConfigMenu(ModContainer modContainer) {

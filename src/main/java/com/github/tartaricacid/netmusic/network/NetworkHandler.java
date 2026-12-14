@@ -23,6 +23,7 @@ public class NetworkHandler {
         registrar.playToClient(BigMegaphoneStartMessage.TYPE, BigMegaphoneStartMessage.STREAM_CODEC, BigMegaphoneStartMessage::handle);
         registrar.playToClient(BigMegaphoneStopMessage.TYPE, BigMegaphoneStopMessage.STREAM_CODEC, BigMegaphoneStopMessage::handle);
         registrar.playToServer(BigMegaphoneControlMessage.TYPE, BigMegaphoneControlMessage.STREAM_CODEC, BigMegaphoneControlMessage::handle);
+        registrar.playToServer(LocalMusicControlMessage.TYPE, LocalMusicControlMessage.STREAM_CODEC, LocalMusicControlMessage::handle);
 
         CompatRegistry.initNetwork(registrar);
     }
